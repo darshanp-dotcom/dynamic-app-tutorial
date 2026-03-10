@@ -13,13 +13,17 @@ const _schema = i.schema({
       imageURL: i.string().optional(),
       type: i.string().optional(),
     }),
-    todos: i.entity({
-      text: i.string(),
-      done: i.boolean(),
-      createdAt: i.number(),
+    poems: i.entity({
+      title: i.string(),
+      body: i.string(),
+      createdAt: i.number().indexed(),
     }),
   },
   links: {
+    poemAuthor: {
+      forward: { on: "poems", has: "one", label: "author" },
+      reverse: { on: "$users", has: "many", label: "poems" },
+    },
     $usersLinkedPrimaryUser: {
       forward: {
         on: "$users",
@@ -34,11 +38,7 @@ const _schema = i.schema({
       },
     },
   },
-  rooms: {
-    todos: {
-      presence: i.entity({}),
-    },
-  },
+  rooms: {},
 });
 
 // This helps TypeScript display nicer intellisense

@@ -1,169 +1,283 @@
 "use client";
 
+import React, { useState, useRef } from "react";
 import { db } from "@/lib/db";
-import { type AppSchema } from "@/instant.schema";
-import { id, InstaQLEntity } from "@instantdb/react";
+import { id } from "@instantdb/react";
+import type { AppSchema } from "@/instant.schema";
+import type { InstaQLEntity } from "@instantdb/react";
 
-type Todo = InstaQLEntity<AppSchema, "todos">;
+type PoemWithAuthor = InstaQLEntity<
+  AppSchema,
+  "poems",
+  { author: {} }
+>;
 
-const room = db.room("todos");
+const poemsQuery = {
+  poems: {
+    $: { order: { createdAt: "desc" as const } },
+    author: {},
+  },
+};
 
-function App() {
-  // Read Data
-  const { isLoading, error, data } = db.useQuery({ todos: {} });
-  const { peers } = db.rooms.usePresence(room);
-  const numUsers = 1 + Object.keys(peers).length;
+function PoemList({
+  poems,
+  isLoading,
+  error,
+}: {
+  poems: PoemWithAuthor[];
+  isLoading: boolean;
+  error: Error | { message: string } | null | undefined;
+}) {
   if (isLoading) {
-    return;
+    return <p className="text-gray-500">Loading poems...</p>;
   }
   if (error) {
-    return <div className="text-red-500 p-4">Error: {error.message}</div>;
+    return <p className="text-red-500">Error: {error.message}</p>;
   }
-  const { todos } = data;
+  if (poems.length === 0) {
+    return (
+      <p className="text-gray-500">No poems yet. Log in and be the first to share one.</p>
+    );
+  }
   return (
-    <div className="font-mono min-h-screen flex justify-center items-center flex-col space-y-4">
-      <div className="text-xs text-gray-500">
-        Number of users online: {numUsers}
-      </div>
-      <h2 className="tracking-wide text-5xl text-gray-300">todos</h2>
-      <div className="border border-gray-300 max-w-xs w-full">
-        <TodoForm todos={todos} />
-        <TodoList todos={todos} />
-        <ActionBar todos={todos} />
-      </div>
-      <div className="text-xs text-center">
-        Open another tab to see todos update in realtime!
-      </div>
-    </div>
+    <ul className="space-y-6">
+      {poems.map((poem) => (
+        <li
+          key={poem.id}
+          className="border border-gray-200 dark:border-gray-700 rounded-lg p-4"
+        >
+          <h3 className="font-medium text-lg">{poem.title}</h3>
+          <pre className="mt-2 whitespace-pre-wrap font-sans text-gray-700 dark:text-gray-300">
+            {poem.body}
+          </pre>
+          <p className="mt-2 text-xs text-gray-500">
+            by {(poem as { author?: { email?: string } }).author?.email ?? "Anonymous"}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-// Write Data
-// ---------
-function addTodo(text: string) {
-  db.transact(
-    db.tx.todos[id()].update({
-      text,
-      done: false,
-      createdAt: Date.now(),
-    }),
-  );
-}
+function Main({
+  poems,
+  isLoading,
+  error,
+}: {
+  poems: PoemWithAuthor[];
+  isLoading: boolean;
+  error: Error | { message: string } | null | undefined;
+}) {
+  const user = db.useUser();
 
-function deleteTodo(todo: Todo) {
-  db.transact(db.tx.todos[todo.id].delete());
-}
-
-function toggleDone(todo: Todo) {
-  db.transact(db.tx.todos[todo.id].update({ done: !todo.done }));
-}
-
-function deleteCompleted(todos: Todo[]) {
-  const completed = todos.filter((todo) => todo.done);
-  const txs = completed.map((todo) => db.tx.todos[todo.id].delete());
-  db.transact(txs);
-}
-
-function toggleAll(todos: Todo[]) {
-  const newVal = !todos.every((todo) => todo.done);
-  db.transact(
-    todos.map((todo) => db.tx.todos[todo.id].update({ done: newVal })),
-  );
-}
-
-// Components
-// ----------
-function ChevronDownIcon() {
   return (
-    <svg viewBox="0 0 20 20">
-      <path
-        d="M5 8 L10 13 L15 8"
-        stroke="currentColor"
-        fill="none"
-        strokeWidth="2"
-      />
-    </svg>
-  );
-}
-
-function TodoForm({ todos }: { todos: Todo[] }) {
-  return (
-    <div className="flex items-center h-10 border-b border-gray-300">
-      <button
-        className="h-full px-2 border-r border-gray-300 flex items-center justify-center"
-        onClick={() => toggleAll(todos)}
-      >
-        <div className="w-5 h-5">
-          <ChevronDownIcon />
-        </div>
-      </button>
-      <form
-        className="flex-1 h-full"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const input = e.currentTarget.input as HTMLInputElement;
-          addTodo(input.value);
-          input.value = "";
-        }}
-      >
-        <input
-          className="w-full h-full px-2 outline-none bg-transparent"
-          autoFocus
-          placeholder="What needs to be done?"
-          type="text"
-          name="input"
-        />
-      </form>
-    </div>
-  );
-}
-
-function TodoList({ todos }: { todos: Todo[] }) {
-  return (
-    <div className="divide-y divide-gray-300">
-      {todos.map((todo) => (
-        <div key={todo.id} className="flex items-center h-10">
-          <div className="h-full px-2 flex items-center justify-center">
-            <div className="w-5 h-5 flex items-center justify-center">
-              <input
-                type="checkbox"
-                className="cursor-pointer"
-                checked={todo.done}
-                onChange={() => toggleDone(todo)}
-              />
-            </div>
-          </div>
-          <div className="flex-1 px-2 overflow-hidden flex items-center">
-            {todo.done ? (
-              <span className="line-through">{todo.text}</span>
-            ) : (
-              <span>{todo.text}</span>
-            )}
-          </div>
+    <div className="min-h-screen flex flex-col">
+      <header className="border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex justify-between items-center">
+        <h1 className="text-xl font-semibold tracking-tight">Poetry</h1>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">
+            {user?.email ?? "Signed in"}
+          </span>
           <button
-            className="h-full px-2 flex items-center justify-center text-gray-300 hover:text-gray-500"
-            onClick={() => deleteTodo(todo)}
+            type="button"
+            onClick={() => db.auth.signOut()}
+            className="text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white underline"
           >
-            X
+            Sign out
           </button>
         </div>
-      ))}
+      </header>
+
+      <main className="flex-1 max-w-2xl mx-auto w-full px-4 py-6 space-y-8">
+        <section>
+          <h2 className="text-lg font-medium mb-3">Post a poem</h2>
+          <PoemForm />
+        </section>
+
+        <section>
+          <h2 className="text-lg font-medium mb-3">All poems</h2>
+          <PoemList poems={poems} isLoading={isLoading} error={error} />
+        </section>
+      </main>
     </div>
   );
 }
 
-function ActionBar({ todos }: { todos: Todo[] }) {
+function PoemForm() {
+  const user = db.useUser();
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.id || !title.trim() || !body.trim()) return;
+    const poemId = id();
+    db.transact(
+      db.tx.poems[poemId]
+        .update({
+          title: title.trim(),
+          body: body.trim(),
+          createdAt: Date.now(),
+        })
+        .link({ author: user.id })
+    );
+    setTitle("");
+    setBody("");
+  };
+
   return (
-    <div className="flex justify-between items-center h-10 px-2 text-xs border-t border-gray-300">
-      <div>Remaining todos: {todos.filter((todo) => !todo.done).length}</div>
+    <form onSubmit={handleSubmit} className="space-y-3">
+      <input
+        type="text"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Title"
+        className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-transparent"
+        required
+      />
+      <textarea
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        placeholder="Your poem..."
+        rows={6}
+        className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-transparent resize-y"
+        required
+      />
       <button
-        className=" text-gray-300 hover:text-gray-500"
-        onClick={() => deleteCompleted(todos)}
+        type="submit"
+        className="px-4 py-2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 rounded font-medium hover:opacity-90"
       >
-        Delete Completed
+        Share poem
       </button>
+    </form>
+  );
+}
+
+function GuestView({
+  poems,
+  isLoading,
+  error,
+}: {
+  poems: PoemWithAuthor[];
+  isLoading: boolean;
+  error: Error | { message: string } | null | undefined;
+}) {
+  const [sentEmail, setSentEmail] = useState("");
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <header className="border-b border-gray-200 dark:border-gray-700 px-4 py-3">
+        <h1 className="text-xl font-semibold tracking-tight">Poetry</h1>
+      </header>
+
+      <main className="flex-1 max-w-2xl mx-auto w-full px-4 py-6 space-y-8">
+        <section className="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+          <h2 className="text-lg font-medium mb-3">Log in to post a poem</h2>
+          {!sentEmail ? (
+            <EmailStep onSendEmail={setSentEmail} />
+          ) : (
+            <CodeStep sentEmail={sentEmail} />
+          )}
+        </section>
+
+        <section>
+          <h2 className="text-lg font-medium mb-3">All poems</h2>
+          <PoemList poems={poems} isLoading={isLoading} error={error} />
+        </section>
+      </main>
     </div>
   );
 }
 
-export default App;
+function EmailStep({ onSendEmail }: { onSendEmail: (email: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const inputEl = inputRef.current;
+    if (!inputEl) return;
+    const email = inputEl.value;
+    onSendEmail(email);
+    db.auth.sendMagicCode({ email }).catch((err) => {
+      alert("Failed to send code: " + (err?.body?.message ?? err?.message));
+      onSendEmail("");
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col space-y-4">
+      <p className="text-gray-600 dark:text-gray-400 text-sm">
+        Enter your email and we&apos;ll send you a verification code. We&apos;ll create an
+        account for you if you don&apos;t already have one.
+      </p>
+      <input
+        ref={inputRef}
+        type="email"
+        className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-transparent"
+        placeholder="Enter your email"
+        required
+        autoFocus
+      />
+      <button
+        type="submit"
+        className="w-full bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 py-2 rounded font-medium hover:opacity-90"
+      >
+        Send code
+      </button>
+    </form>
+  );
+}
+
+function CodeStep({ sentEmail }: { sentEmail: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const inputEl = inputRef.current;
+    if (!inputEl) return;
+    const code = inputEl.value;
+    db.auth.signInWithMagicCode({ email: sentEmail, code }).catch((err) => {
+      inputEl.value = "";
+      alert("Invalid or expired code: " + (err?.body?.message ?? err?.message));
+    });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col space-y-4">
+      <p className="text-gray-600 dark:text-gray-400 text-sm">
+        We sent an email to <strong>{sentEmail}</strong>. Check your inbox and
+        enter the code.
+      </p>
+      <input
+        ref={inputRef}
+        type="text"
+        className="w-full border border-gray-300 dark:border-gray-600 rounded px-3 py-2 bg-transparent"
+        placeholder="123456..."
+        required
+        autoFocus
+      />
+      <button
+        type="submit"
+        className="w-full bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 py-2 rounded font-medium hover:opacity-90"
+      >
+        Verify code
+      </button>
+    </form>
+  );
+}
+
+export default function App() {
+  const { isLoading, error, data } = db.useQuery(poemsQuery);
+  const poems = (data?.poems ?? []) as PoemWithAuthor[];
+
+  return (
+    <>
+      <db.SignedIn>
+        <Main poems={poems} isLoading={isLoading} error={error} />
+      </db.SignedIn>
+      <db.SignedOut>
+        <GuestView poems={poems} isLoading={isLoading} error={error} />
+      </db.SignedOut>
+    </>
+  );
+}
